@@ -1,5 +1,5 @@
 const CONFIG = {
-    TOTAL_LEVELS: 15,
+    TOTAL_LEVELS: 20,
     GRID_SIZE: 4,
     ENEMIES: {
         WEAK: { name: 'Слизень', color: '#4ade80', health: 3, damage: 1 },
@@ -13,7 +13,8 @@ const CONFIG = {
         STEEL: { name: 'Стальной меч', bonus: 6, color: '#ffffff' },
         GOLDEN: { name: 'Золотой меч', bonus: 7, color: '#ffd700' },
         LEGENDARY: { name: 'Легендарный меч', bonus: 8, color: '#ff00ff' },
-        ULTRA: { name: 'Ultra меч', bonus: 10, color: '#ff00ff' }
+        ULTRA: { name: 'Ultra меч', bonus: 10, color: '#ff00ff' },
+        MIPHIC: { name: 'Мифический меч', bonus: 14, color: '#ff00ff' }
     },
     ARMORS: {
         LEATHER: { name: 'Кожаная броня', defense: 1, color: '#8B4513', emoji: '🛡️' },
@@ -45,7 +46,8 @@ let gameState = {
     inFight: false,
     currentEnemy: null,
     pendingSwordReplace: null,
-    pendingArmorReplace: null
+    pendingArmorReplace: null,
+    isProcessing: false
 };
 
 // ===== ЗАГРУЗКА ИЗОБРАЖЕНИЯ ПЕРСОНАЖА =====
@@ -53,13 +55,12 @@ let playerImage = new Image();
 let playerImageLoaded = false;
 let imageLoadError = false;
 
-// Укажите путь к вашему изображению
-playerImage.src = 'player.png'; // Можно заменить на URL картинки
+playerImage.src = 'player.png';
 
 playerImage.onload = function() {
     playerImageLoaded = true;
     console.log('✅ Изображение персонажа загружено!');
-    draw(); // Перерисовываем
+    draw();
 };
 
 playerImage.onerror = function() {
@@ -69,9 +70,6 @@ playerImage.onerror = function() {
     draw();
 };
 
-// Можно также использовать изображение из интернета:
-// playerImage.src = 'https://cdn-icons-png.flaticon.com/512/2917/2917995.png';
-
 // ===== КЛАСС УРОВНЯ =====
 class Level {
     constructor(levelNumber) {
@@ -79,20 +77,19 @@ class Level {
         this.grid = [];
         this.keyPos = null;
         this.exitPos = { x: 3, y: 3 };
-        this.needKey = levelNumber % 3 === 0;
+        this.needKey = levelNumber % 2 === 0;
         this.walls = [];
         this.generateLevel();
     }
 
     generateLevel() {
-        // Генерируем комнаты
         for (let i = 0; i < 4; i++) {
             this.grid[i] = [];
             for (let j = 0; j < 4; j++) {
                 if (i === 0 && j === 0) {
                     this.grid[i][j] = { enemies: [], explored: true };
                 } else {
-                    const p = this.levelNumber / 10;
+                    const p = (this.levelNumber+0.05) / 20;
                     const rand = Math.random();
                     const distance = i + j;
                     let strength;
@@ -110,9 +107,13 @@ class Level {
                             else if (distance <= 2) { strength = 'MEDIUM'; hasEnemy = true; }
                             else if (distance <= 3) { strength = 'STRONG'; hasEnemy = true; }
                             else if (distance <= 4) { strength = 'BOSS'; hasEnemy = true; }
-                        } else {
+                        } else if (this.levelNumber < 16) {
                             if (distance <= 2) { strength = 'MEDIUM'; hasEnemy = true; }
                             else if (distance <= 3) { strength = 'STRONG'; hasEnemy = true; }
+                            else if (distance <= 5) { strength = 'BOSS'; hasEnemy = true; }
+                        } else {
+                            if (distance <= 2) { strength = 'MEDIUM'; hasEnemy = true; }
+                            else if (distance <= 3) { strength = 'BOSS'; hasEnemy = true; }
                             else if (distance <= 5) { strength = 'BOSS'; hasEnemy = true; }
                         }
                     }
@@ -127,11 +128,12 @@ class Level {
             }
         }
 
-        // Добавляем стены
+        // Стены
         const numWalls = this.levelNumber <= 1 ? 0 :
                          this.levelNumber <= 5 ? 2 :
                          this.levelNumber <= 8 ? 3 :
-                         this.levelNumber <= 12 ? 4 : 5;
+                         this.levelNumber <= 12 ? 4 :
+                         this.levelNumber <= 15 ? 5 : 6;
 
         let possibleWalls = [];
         for (let y = 0; y < 4; y++) {
@@ -166,19 +168,23 @@ class Level {
             }
         }
 
-        // Размещаем меч
-        if (this.levelNumber === 2 || this.levelNumber === 5 || this.levelNumber === 7 || this.levelNumber === 11) {
+        // Меч
+        if (this.levelNumber === 2 || this.levelNumber === 7 || this.levelNumber === 10
+         || this.levelNumber === 13 || this.levelNumber === 17) {
             let swordType;
             if (this.levelNumber === 2) {
                 swordType = Math.random() < 0.5 ? 'BRONZE' : 'IRON';
-            } else if (this.levelNumber === 5) {
+            } else if (this.levelNumber === 7) {
                 const types = ['GOLDEN', 'STEEL'];
                 swordType = types[Math.floor(Math.random() * 2)];
-            } else if (this.levelNumber === 7) {
+            } else if (this.levelNumber === 10) {
                 const types = ['GOLDEN', 'LEGENDARY'];
                 swordType = types[Math.floor(Math.random() * 2)];
-            } else {
+            } else if (this.levelNumber === 13) {
                 const types = ['ULTRA', 'LEGENDARY'];
+                swordType = types[Math.floor(Math.random() * 2)];
+            } else {
+                const types = ['MIPHIC', 'ULTRA'];
                 swordType = types[Math.floor(Math.random() * 2)];
             }
 
@@ -195,9 +201,8 @@ class Level {
             this.grid[swordY][swordX].swordType = swordType;
         }
 
-        // Размещаем броню
-        if (this.levelNumber === 3 || this.levelNumber === 6 ||
-            this.levelNumber === 9 || this.levelNumber === 12) {
+        // Броня
+        if (this.levelNumber % 3 === 0) {
 
             let armorType;
             if (this.levelNumber === 3) {
@@ -317,7 +322,6 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
-// ===== ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ СКРУГЛЕНИЯ =====
 CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
     if (r > w/2) r = w/2;
     if (r > h/2) r = h/2;
@@ -333,31 +337,22 @@ CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
     return this;
 };
 
-// ===== ФУНКЦИЯ РИСОВАНИЯ ПЕРСОНАЖА С ИЗОБРАЖЕНИЕМ =====
 function drawPlayer(x, y, cellSize) {
     const size = cellSize * 0.6;
 
     if (playerImageLoaded && !imageLoadError) {
-        // Рисуем изображение
         ctx.save();
-
-        // Тень
         ctx.shadowColor = 'rgba(100, 100, 255, 0.4)';
         ctx.shadowBlur = 25;
-
-        // Центрируем изображение
         const imgSize = size;
         const imgX = x - imgSize/2;
         const imgY = y - imgSize/2 + cellSize * 0.05;
-
-        // Рисуем с закруглением
         ctx.beginPath();
         ctx.roundRect(imgX, imgY, imgSize, imgSize, 12);
         ctx.clip();
         ctx.drawImage(playerImage, imgX, imgY, imgSize, imgSize);
         ctx.restore();
 
-        // Свечение если есть броня
         if (gameState.player.hasArmor) {
             ctx.save();
             ctx.shadowBlur = 40;
@@ -370,12 +365,10 @@ function drawPlayer(x, y, cellSize) {
             ctx.restore();
         }
 
-        // Меч поверх изображения
         if (gameState.player.hasSword) {
             drawSword(x, y, cellSize);
         }
 
-        // Имя персонажа под ним
         ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
         ctx.font = `bold ${cellSize * 0.08}px Arial`;
         ctx.textAlign = 'center';
@@ -383,14 +376,9 @@ function drawPlayer(x, y, cellSize) {
         ctx.fillText('🧙 Маг', x, y + size/2 + 5);
 
     } else {
-        // Рисуем текстового персонажа (запасной вариант)
         ctx.save();
-
-        // Тень
         ctx.shadowColor = 'rgba(100, 100, 255, 0.5)';
         ctx.shadowBlur = 20;
-
-        // Круглый фон
         const gradient = ctx.createRadialGradient(x, y, 0, x, y, size * 0.6);
         gradient.addColorStop(0, 'rgba(100, 100, 255, 0.3)');
         gradient.addColorStop(1, 'rgba(100, 100, 255, 0.1)');
@@ -398,19 +386,14 @@ function drawPlayer(x, y, cellSize) {
         ctx.beginPath();
         ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
         ctx.fill();
-
         ctx.shadowBlur = 0;
-
-        // Текст персонажа
         ctx.fillStyle = '#ffffff';
         ctx.font = `bold ${cellSize * 0.4}px Arial`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('🧙', x, y - 5);
-
         ctx.restore();
 
-        // Показываем сообщение об ошибке если изображение не загрузилось
         if (imageLoadError) {
             ctx.fillStyle = 'rgba(255, 100, 100, 0.5)';
             ctx.font = `${cellSize * 0.06}px Arial`;
@@ -421,13 +404,9 @@ function drawPlayer(x, y, cellSize) {
     }
 }
 
-// ===== ФУНКЦИЯ РИСОВАНИЯ МЕЧА =====
 function drawSword(x, y, cellSize) {
     const size = cellSize * 0.15;
-
     ctx.save();
-
-    // Определяем цвет меча
     let swordColor = '#ffd700';
     if (gameState.player.swordName) {
         if (gameState.player.swordName.includes('Ultra')) swordColor = '#ff00ff';
@@ -437,16 +416,10 @@ function drawSword(x, y, cellSize) {
         else if (gameState.player.swordName.includes('Железный')) swordColor = '#c0c0c0';
         else if (gameState.player.swordName.includes('Бронзовый')) swordColor = '#cd7f32';
     }
-
-    // Свечение меча
     ctx.shadowBlur = 30;
     ctx.shadowColor = swordColor;
-
-    // Позиция меча (над персонажем справа)
     const swordX = x + cellSize * 0.3;
     const swordY = y - cellSize * 0.3;
-
-    // Рука
     ctx.shadowBlur = 5;
     ctx.shadowColor = 'rgba(255, 200, 150, 0.3)';
     ctx.strokeStyle = '#ffccaa';
@@ -460,15 +433,11 @@ function drawSword(x, y, cellSize) {
         swordY + size * 0.2
     );
     ctx.stroke();
-
-    // Клинок
     ctx.shadowBlur = 40;
     ctx.shadowColor = swordColor;
     ctx.fillStyle = swordColor;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
-
-    // Рисуем меч (ромб)
     ctx.beginPath();
     ctx.moveTo(swordX + size, swordY - size * 1.5);
     ctx.lineTo(swordX - size * 0.3, swordY + size * 0.2);
@@ -476,8 +445,6 @@ function drawSword(x, y, cellSize) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
-    // Рукоять
     ctx.shadowBlur = 5;
     ctx.shadowColor = 'rgba(0,0,0,0.3)';
     ctx.fillStyle = '#8B4513';
@@ -485,22 +452,17 @@ function drawSword(x, y, cellSize) {
     ctx.lineWidth = 2;
     ctx.fillRect(swordX - size * 0.1, swordY + size * 0.1, size * 0.2, size * 0.3);
     ctx.strokeRect(swordX - size * 0.1, swordY + size * 0.1, size * 0.2, size * 0.3);
-
-    // Камень в рукояти
     ctx.shadowBlur = 15;
     ctx.shadowColor = swordColor;
     ctx.fillStyle = swordColor;
     ctx.beginPath();
     ctx.arc(swordX, swordY + size * 0.2, size * 0.08, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.restore();
 }
 
-// ===== ОТРИСОВКА =====
 function draw() {
     const cellSize = canvas.width / 4;
-
     ctx.fillStyle = '#1a1a2e';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -526,23 +488,19 @@ function draw() {
             const centerX = x + cellSize / 2;
             const centerY = y + cellSize / 2;
 
-            // Рисуем стены
+            // ===== РИСУЕМ СТЕНЫ (только обнаруженные) =====
             gameState.level.walls.forEach(wall => {
-                const isDiscovered = wall.discovered;
+                if (!wall.discovered) return; // не рисовать, если не обнаружена
+
                 const x1 = wall.x * cellSize + (wall.horizontal ? cellSize : 0);
                 const y1 = wall.y * cellSize + (wall.horizontal ? 0 : cellSize);
                 const length = cellSize;
 
-                if (isDiscovered) {
-                    ctx.strokeStyle = '#ff4444';
-                    ctx.shadowColor = '#ff0000';
-                    ctx.shadowBlur = 10;
-                } else {
-                    ctx.strokeStyle = '#444466';
-                    ctx.shadowBlur = 0;
-                }
-
-                ctx.lineWidth = isDiscovered ? 6 : 4;
+                // Красная линия стены
+                ctx.strokeStyle = '#ff4444';
+                ctx.shadowColor = '#ff0000';
+                ctx.shadowBlur = 10;
+                ctx.lineWidth = 6;
                 ctx.beginPath();
                 if (wall.horizontal) {
                     ctx.moveTo(x1, y1 + 5);
@@ -554,26 +512,15 @@ function draw() {
                 ctx.stroke();
                 ctx.shadowBlur = 0;
 
-                if (!isDiscovered) {
-                    ctx.fillStyle = '#444466';
-                    ctx.font = `bold ${cellSize * 0.1}px Arial`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    if (wall.horizontal) {
-                        ctx.fillText('?', x1, y1 + length/2);
-                    } else {
-                        ctx.fillText('?', x1 + length/2, y1);
-                    }
+                // Иконка стены
+                ctx.fillStyle = '#ff4444';
+                ctx.font = `bold ${cellSize * 0.12}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                if (wall.horizontal) {
+                    ctx.fillText('🧱', x1, y1 + length/2);
                 } else {
-                    ctx.fillStyle = '#ff4444';
-                    ctx.font = `bold ${cellSize * 0.12}px Arial`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    if (wall.horizontal) {
-                        ctx.fillText('🧱', x1, y1 + length/2);
-                    } else {
-                        ctx.fillText('🧱', x1 + length/2, y1);
-                    }
+                    ctx.fillText('🧱', x1 + length/2, y1);
                 }
             });
 
@@ -634,7 +581,6 @@ function draw() {
     updateUI();
 }
 
-// ===== ОБНОВЛЕНИЕ ИНТЕРФЕЙСА =====
 function updateUI() {
     document.getElementById('levelNumber').textContent =
         `${gameState.currentLevel}/${CONFIG.TOTAL_LEVELS}`;
@@ -695,22 +641,19 @@ function updateUI() {
     }
 }
 
-// ===== ЭКИПИРОВКА БРОНИ =====
 function equipArmor(armorType) {
     const armor = CONFIG.ARMORS[armorType];
-
     if (gameState.player.hasArmor) {
         gameState.player.armorDefense = 0;
     }
-
     gameState.player.hasArmor = true;
     gameState.player.armorDefense = armor.defense;
     gameState.player.armorName = armor.name;
     gameState.player.armorEmoji = armor.emoji;
 }
 
-// ===== ВЫБОР БРОНИ =====
 function showArmorChoice(newArmor, room) {
+    gameState.isProcessing = true;
     const modal = document.getElementById('modal');
     document.getElementById('modalTitle').textContent = '🛡️ Найдена новая броня!';
     document.getElementById('modalText').textContent =
@@ -736,6 +679,7 @@ function showArmorChoice(newArmor, room) {
         equipArmor(room.armorType);
         room.hasArmor = false;
         hideModal();
+        gameState.isProcessing = false;
         draw();
     };
 
@@ -751,6 +695,7 @@ function showArmorChoice(newArmor, room) {
     keepBtn.style.fontWeight = 'bold';
     keepBtn.onclick = () => {
         hideModal();
+        gameState.isProcessing = false;
         draw();
     };
 
@@ -765,9 +710,9 @@ function showArmorChoice(newArmor, room) {
     modal.classList.add('active');
 }
 
-// ===== БОЙ =====
 function startFight(enemy) {
     gameState.inFight = true;
+    gameState.isProcessing = true;
     gameState.currentEnemy = { ...enemy, currentHealth: enemy.health };
     showModal(
         `⚔️ Бой с ${enemy.name}!`,
@@ -787,17 +732,15 @@ function playerAttack() {
         room.enemies = [];
         gameState.inFight = false;
         gameState.currentEnemy = null;
-
-        showModal('🎉 Победа!', 'Враг побеждён!', 'Продолжить', () => {
-            hideModal();
-            checkRoom();
-        });
+        hideModal();
+        gameState.isProcessing = false;
+        checkRoom();
     } else {
         let enemyDamage = gameState.currentEnemy.damage;
         let damageReduced = Math.min(enemyDamage, gameState.player.armorDefense);
         let finalDamage = enemyDamage - damageReduced;
 
-        if (finalDamage < 1) finalDamage = 1;
+        if (finalDamage < 1) finalDamage = 0;
 
         gameState.player.health -= finalDamage;
 
@@ -821,14 +764,23 @@ function playerAttack() {
     draw();
 }
 
-// ===== ПРОВЕРКА КОМНАТЫ =====
 function checkRoom() {
     const room = gameState.level.grid[gameState.player.pos.y][gameState.player.pos.x];
+
+    if (room.enemies && room.enemies.length > 0) {
+        startFight(room.enemies[0]);
+        return;
+    }
 
     if (room.hasKey) {
         gameState.player.hasKey = true;
         room.hasKey = false;
-        showModal('🗝️ Находка!', 'Вы нашли ключ!', 'Отлично!', hideModal);
+        gameState.isProcessing = true;
+        showModal('🗝️ Находка!', 'Вы нашли ключ!', 'Отлично!', () => {
+            hideModal();
+            gameState.isProcessing = false;
+            draw();
+        });
         return;
     }
 
@@ -841,12 +793,14 @@ function checkRoom() {
         } else {
             equipArmor(room.armorType);
             room.hasArmor = false;
+            gameState.isProcessing = true;
             showModal(
                 '🛡️ Находка!',
                 `Вы нашли ${armor.name}!\nЗащита: +${armor.defense}`,
                 'Экипировать!',
                 () => {
                     hideModal();
+                    gameState.isProcessing = false;
                     draw();
                 }
             );
@@ -863,12 +817,14 @@ function checkRoom() {
         } else {
             equipSword(room.swordType);
             room.hasSword = false;
+            gameState.isProcessing = true;
             showModal(
                 '⚔️ Находка!',
                 `Вы нашли ${sword.name}!\nБонус урона: +${sword.bonus}`,
                 'Экипировать!',
                 () => {
                     hideModal();
+                    gameState.isProcessing = false;
                     draw();
                 }
             );
@@ -878,15 +834,22 @@ function checkRoom() {
 
     if (room.isExit) {
         if (gameState.level.needKey && !gameState.player.hasKey) {
-            showModal('🔒 Заперто!', 'Нужен ключ!\nНайдите его в одной из комнат.', 'Искать', hideModal);
+            gameState.isProcessing = true;
+            showModal('🔒 Заперто!', 'Нужен ключ!\nНайдите его в одной из комнат.', 'Искать', () => {
+                hideModal();
+                gameState.isProcessing = false;
+            });
         } else {
             completeLevel();
         }
+        return;
     }
+
+    gameState.isProcessing = false;
 }
 
-// ===== ВЫБОР МЕЧА =====
 function showSwordChoice(newSword, room) {
+    gameState.isProcessing = true;
     const modal = document.getElementById('modal');
     document.getElementById('modalTitle').textContent = '⚔️ Найден новый меч!';
     document.getElementById('modalText').textContent =
@@ -912,6 +875,7 @@ function showSwordChoice(newSword, room) {
         equipSword(room.swordType);
         room.hasSword = false;
         hideModal();
+        gameState.isProcessing = false;
         draw();
     };
 
@@ -927,6 +891,7 @@ function showSwordChoice(newSword, room) {
     keepBtn.style.fontWeight = 'bold';
     keepBtn.onclick = () => {
         hideModal();
+        gameState.isProcessing = false;
         draw();
     };
 
@@ -955,8 +920,12 @@ function equipSword(swordType) {
 }
 
 function completeLevel() {
+    gameState.isProcessing = true;
     if (gameState.currentLevel >= CONFIG.TOTAL_LEVELS) {
-        showModal('🏆 ПОБЕДА!', 'Вы прошли все уровни!', 'Заново', restartGame);
+        showModal('🏆 ПОБЕДА!', 'Вы прошли все уровни!', 'Заново', () => {
+            hideModal();
+            restartGame();
+        });
     } else {
         gameState.currentLevel++;
         gameState.player.hasKey = false;
@@ -966,6 +935,7 @@ function completeLevel() {
 
         showModal(`Уровень ${gameState.currentLevel}`, 'Вперёд!', 'Идти!', () => {
             hideModal();
+            gameState.isProcessing = false;
             draw();
         });
     }
@@ -973,12 +943,34 @@ function completeLevel() {
 
 function gameOver() {
     gameState.gameOver = true;
-    showModal('💀 Поражение', 'Вы погибли...', 'Заново', restartGame);
+    gameState.isProcessing = true;
+    showModal('💀 Поражение', 'Вы погибли...', 'Заново', () => {
+        hideModal();
+        restartGame();
+    });
 }
 
-// ===== УПРАВЛЕНИЕ =====
+// ===== УПРАВЛЕНИЕ (ИСПРАВЛЕННЫЙ ПОРЯДОК) =====
 function movePlayer(dx, dy) {
-    if (gameState.inFight || gameState.gameOver) return;
+    // Сначала проверяем, можно ли двигаться (бой, конец игры, обработка)
+    if (gameState.inFight || gameState.gameOver || gameState.isProcessing) return;
+
+    const modal = document.getElementById('modal');
+    // Если модальное окно активно (информационное, не выбор)
+    if (modal.classList.contains('active')) {
+        // Проверяем, есть ли внутри окна две кнопки выбора (взять/оставить)
+        const choiceButtons = modal.querySelectorAll('.modal-content > div > button');
+        if (choiceButtons.length === 2) {
+            // Это окно выбора — не закрываем его случайно
+            return;
+        }
+        // Иначе эмулируем клик по основной кнопке (Продолжить/Искать/Отлично)
+        const button = document.getElementById('modalButton');
+        if (button) {
+            button.click();
+        }
+        return;
+    }
 
     const newX = gameState.player.pos.x + dx;
     const newY = gameState.player.pos.y + dy;
@@ -995,13 +987,6 @@ function movePlayer(dx, dy) {
         if (wall) {
             wall.discovered = true;
             draw();
-
-            showModal(
-                '🧱 Стена!',
-                'Здесь стена!\nИдите в другую сторону.',
-                'Понятно',
-                hideModal
-            );
             return;
         }
 
@@ -1014,7 +999,7 @@ function movePlayer(dx, dy) {
         draw();
 
         if (room.enemies && room.enemies.length > 0) {
-            setTimeout(() => startFight(room.enemies[0]), 300);
+            startFight(room.enemies[0]);
         } else {
             checkRoom();
         }
@@ -1082,7 +1067,8 @@ function restartGame() {
         inFight: false,
         currentEnemy: null,
         pendingSwordReplace: null,
-        pendingArmorReplace: null
+        pendingArmorReplace: null,
+        isProcessing: false
     };
     hideModal();
     draw();
@@ -1095,11 +1081,46 @@ document.getElementById('leftBtn').addEventListener('click', () => movePlayer(-1
 document.getElementById('rightBtn').addEventListener('click', () => movePlayer(1, 0));
 
 document.addEventListener('keydown', (e) => {
+    // Обработка клавиш для закрытия окон (Enter / Space)
+    if (e.key === 'Enter' || e.key === ' ') {
+        const modal = document.getElementById('modal');
+        if (modal.classList.contains('active')) {
+            const choiceButtons = modal.querySelectorAll('.modal-content > div > button');
+            if (choiceButtons.length === 2) {
+                return; // окно выбора — не закрываем
+            }
+            const button = document.getElementById('modalButton');
+            if (button) {
+                button.click();
+                e.preventDefault();
+            }
+        }
+    }
+
+    // Движение
     switch(e.key) {
         case 'ArrowUp': case 'w': case 'W': movePlayer(0, -1); break;
         case 'ArrowDown': case 's': case 'S': movePlayer(0, 1); break;
         case 'ArrowLeft': case 'a': case 'A': movePlayer(-1, 0); break;
         case 'ArrowRight': case 'd': case 'D': movePlayer(1, 0); break;
+    }
+
+    // Escape для закрытия информационных окон
+    if (e.key === 'Escape') {
+        const modal = document.getElementById('modal');
+        if (modal.classList.contains('active')) {
+            const choiceButtons = modal.querySelectorAll('.modal-content > div > button');
+            if (choiceButtons.length === 2) {
+                // окно выбора — не закрываем по Escape
+                return;
+            }
+            const button = document.getElementById('modalButton');
+            if (button && button.textContent !== 'Атаковать!') {
+                // Не закрываем боевые окна по Escape
+                button.click();
+                e.preventDefault();
+            }
+        }
     }
 });
 
@@ -1148,5 +1169,8 @@ showModal(
     '🎮 Лабиринт Теней',
     'Пройдите 15 уровней!\nНаходите мечи и броню!\nИспользуйте кнопки или\nстрелки на клавиатуре.',
     'Играть!',
-    hideModal
+    () => {
+        hideModal();
+        gameState.isProcessing = false;
+    }
 );
